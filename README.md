@@ -167,6 +167,30 @@ rebooted into ESPHome.
 sudo ./5-teardown.sh              # restores NetworkManager, firewalld, NAT
 ```
 
+## LAN mode (no laptop AP)
+
+Set `LAN_MODE=1` in `config.env` (the default in this fork). The plug joins an
+existing IoT Wi-Fi instead of a laptop access point, and only the plug is
+pointed at this machine for DNS, so nothing else on the network is spoofed.
+
+Router (once):
+1. Let the plug join the IoT Wi-Fi via the Wyze app, then find its lease.
+2. Make that lease a static mapping and set its **DNS server** to this
+   machine's LAN IP (`SERVE_IP`). Power-cycle the plug so it picks it up.
+3. Firewall: allow IoT → this machine on **53/udp+tcp** and **443/tcp**, and
+   allow IoT → internet (Wyze cloud and the real S3 download).
+
+This machine: skip steps 2, 3 and 5.
+```bash
+./1-build-firmware.sh
+sudo ./spoof.sh off              # DNS server up, spoof OFF; plug queries show in run/dnsmasq.log
+./4-flash.sh list
+sudo ./4-flash.sh downgrade MAC  # wait for 1.2.0.73 in ./4-flash.sh list
+sudo ./spoof.sh on
+sudo ./4-flash.sh esphome MAC    # one plug per run
+sudo ./spoof.sh stop             # then remove the router DNS override
+```
+
 ## Checking it worked
 
 - **At home:** the plugs join your Wi-Fi, and Home Assistant shows them as

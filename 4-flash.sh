@@ -37,7 +37,8 @@ Before either phase:
   * Unit is a Wyze Outdoor Plug WLPPO1 - NOT a Roku Outdoor Smart Plug SE (unflashable).
   * Wyze account has 2FA and Passkeys DISABLED (the script can't handle them).
   * Auto firmware update for the plug is OFF in the Wyze app.
-  * The plug is onboarded and associated to the laptop AP (hostapd terminal / run/dnsmasq.leases).
+  * The plug is onboarded (laptop AP, or in LAN mode the IoT Wi-Fi with its DNS
+    pointed at this machine - check: journalctl / dnsmasq log shows its queries).
   * Wyze creds come from wyze.env (see wyze.env.example) or are prompted for.
     Token (incl. API key) cached in run/.wyze_token, mode 600, gitignored.
   * Each push shows device model + current firmware and asks y/N - CHECK IT.
@@ -61,6 +62,9 @@ case "$SUB" in
     [ -f "$DOWNGRADE_FW" ] || { mkdir -p "$(dirname "$DOWNGRADE_FW")"
       curl -fsSo "$DOWNGRADE_FW" "https://$URL_HOST/$URL_PATH"; }
     echo "$DOWNGRADE_MD5  $DOWNGRADE_FW" | md5sum -c --quiet || { warn "downgrade image missing/corrupt"; exit 1; }
+    if [ "$LAN_MODE" = 1 ]; then
+      pgrep -F "$RUN/dnsmasq.pid" >/dev/null 2>&1 || { warn "DNS server not running: sudo ./spoof.sh off"; exit 1; }
+    fi
     say "Phase 1: pushing downgrade to 1.2.0.73 (plug downloads from real Amazon)"
     echo "When the API result says success: Ctrl-C, wait ~5 min, then:"
     echo "  sudo ./4-flash.sh list   -> Firmware Version must be 1.2.0.73"

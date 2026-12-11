@@ -5,6 +5,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$HERE/config.env"
 RUN="$HERE/run"          # generated runtime files live here
 mkdir -p "$RUN"
+LAN_MODE="${LAN_MODE:-0}"
+if [ "$LAN_MODE" = 1 ]; then
+  # No AP: serve DNS + firmware from this machine's LAN address.
+  [ "$SERVE_IP" != auto ] || SERVE_IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
+  [ -n "$SERVE_IP" ] || { echo "Could not detect SERVE_IP; set it in config.env"; exit 1; }
+  AP_IP="$SERVE_IP"; UPSTREAM_DNS="$LAN_UPSTREAM_DNS"
+  WIFI_IF=none; UPLINK_IF=none
+fi
 # resolve WIFI_IF=auto to the first wireless netdev
 if [ "$WIFI_IF" = auto ]; then
   WIFI_IF=$(iw dev 2>/dev/null | awk '$1=="Interface"{print $2; exit}')
@@ -27,9 +35,9 @@ render_dnsmasq(){
   fi
   sed -e "s|__WIFI_IF__|$WIFI_IF|g" -e "s|__DHCP_START__|$DHCP_START|g" \
       -e "s|__DHCP_END__|$DHCP_END|g" -e "s|__AP_IP__|$AP_IP|g" \
-      -e "s|__UPSTREAM_DNS__|$UPSTREAM_DNS|g" \
+      -e "s|__UPSTREAM_DNS__|$UPSTREAM_DNS|g" -e "s|__RUN__|$RUN|g" \
       -e "s|__SPOOF_LINES__|$(printf '%s' "$SPOOF_LINES" | sed ':a;N;$!ba;s/\n/\\n/g')|" \
-      "$HERE/templates/dnsmasq.conf" > "$RUN/dnsmasq.conf"
+      "$HERE/templates/$( [ "$LAN_MODE" = 1 ] && echo dnsmasq-lan.conf || echo dnsmasq.conf )" > "$RUN/dnsmasq.conf"
   echo "$1" > "$RUN/spoof.state"
 }
 restart_dnsmasq(){
